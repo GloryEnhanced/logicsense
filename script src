@@ -19,7 +19,6 @@ __mods.SkeetUI = function()
 --[[
     SkeetUI - a gamesense/skeet-styled UI library for Roblox
 
-
     API overview:
       local Window = Library:CreateWindow({ Title = "...", Size = Vector2.new(620, 420), ToggleKey = Enum.KeyCode.RightShift })
       local Tab    = Window:AddTab("Main")
@@ -52,7 +51,7 @@ local TweenService = game:GetService("TweenService")
 local Library = {
 	Flags = {},
 	Options = {},
-	Font = Enum.Font.Arial,
+	Font = Enum.Font.Arial, 
 	TextSize = 13,
 	FPS = 60,
 	FrameMs = 16.7,
@@ -79,7 +78,7 @@ local THEME = {
 }
 
 local GRADIENT = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(58, 182, 221)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(55, 177, 218)),
 	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(201, 84, 192)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(204, 227, 53)),
 })
@@ -853,25 +852,81 @@ function Library:CreateWindow(opts)
 		end
 	end)
 
-	-- touch devices have no menu key: show a small button that opens / closes the menu
+	-- MOBILE ONLY: a small logo button that opens / closes the menu (touch devices have no menu key).
+	-- Built entirely from Roblox UI instances (rounded black tile, gradient top strip, "L"/"S" wordmark) -
+	-- there's no way for a script to pull in an arbitrary uploaded photo as a game asset, so this
+	-- recreates the look rather than using the image directly.
 	if UIS.TouchEnabled then
 		local tb = New("TextButton", {
-			Text = "LS",
-			TextXAlignment = CENTER,
-			TextColor3 = THEME.Accent,
-			TextSize = 15,
-			BackgroundColor3 = THEME.Background,
-			BackgroundTransparency = 0.1,
-			Position = UDim2.new(0, 12, 0.3, 0),
-			Size = UDim2.fromOffset(44, 44),
+			Text = "",
+			BackgroundColor3 = Color3.fromRGB(10, 10, 10),
+			Position = UDim2.new(0, 14, 0.32, 0),
+			Size = UDim2.fromOffset(56, 56),
+			ClipsDescendants = true,
 			ZIndex = 130,
 			Parent = self.Gui,
 		}, {
-			New("UIStroke", { Color = THEME.Accent, Thickness = 1 }),
-			New("UICorner", { CornerRadius = UDim.new(0, 6) }),
+			New("UICorner", { CornerRadius = UDim.new(0, 14) }),
+			New("UIStroke", { Color = Color3.fromRGB(40, 40, 40), Thickness = 1 }),
+			-- gradient strip: fades from blue -> purple -> orange into the black body within the first ~12%
+			New("Frame", {
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 130,
+			}, {
+				New("UIGradient", {
+					Rotation = 90,
+					Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Color3.fromRGB(90, 140, 255)),
+						ColorSequenceKeypoint.new(0.05, Color3.fromRGB(170, 95, 230)),
+						ColorSequenceKeypoint.new(0.1, Color3.fromRGB(255, 150, 95)),
+						ColorSequenceKeypoint.new(0.12, Color3.fromRGB(10, 10, 10)),
+						ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 10, 10)),
+					}),
+				}),
+			}),
+			New("TextLabel", {
+				Text = "L",
+				Font = Enum.Font.GothamBlack,
+				TextSize = 30,
+				TextColor3 = Color3.fromRGB(240, 240, 240),
+				TextStrokeTransparency = 0.3,
+				TextXAlignment = RIGHT,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, -3, 0.58, 0),
+				Size = UDim2.fromOffset(26, 34),
+				ZIndex = 131,
+			}),
+			New("TextLabel", {
+				Text = "S",
+				Font = Enum.Font.GothamBlack,
+				TextSize = 32,
+				TextColor3 = THEME.Accent,
+				TextStrokeTransparency = 0.3,
+				TextXAlignment = LEFT,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 13, 0.56, 0),
+				Size = UDim2.fromOffset(26, 36),
+				ZIndex = 131,
+			}),
 		})
+		-- draggable so it can be moved off whatever it happens to cover on a given game's mobile UI
+		MakeDraggable(tb, tb)
+		local pressPos, moved = nil, false
+		tb.InputBegan:Connect(function(i)
+			if isPress(i) then
+				pressPos, moved = i.Position, false
+			end
+		end)
+		connect(UIS.InputChanged, function(i)
+			if pressPos and isMove(i) and (i.Position - pressPos).Magnitude > 6 then
+				moved = true
+			end
+		end)
 		tb.MouseButton1Click:Connect(function()
-			Window:Toggle()
+			if not moved then -- a drag shouldn't also toggle the menu
+				Window:Toggle()
+			end
 		end)
 	end
 
@@ -1966,6 +2021,42 @@ local BoosterDefs = {
 			end
 		end,
 	},
+	quality2 = {
+		-- the single biggest lever available to a client script: mirrors dragging the in-game
+		-- Settings graphics slider all the way down (texture / shadow / draw-distance quality
+		-- all drop together). Same mechanism real "FPS booster" scripts rely on most.
+		Global = function(tr)
+			local ok, ugs = pcall(function()
+				return UserSettings():GetService("UserGameSettings")
+			end)
+			if ok and ugs then
+				track(tr, ugs, "SavedQualityLevel", Enum.SavedQualitySetting.QualityLevel1)
+			end
+		end,
+	},
+	streaming = {
+		-- only does anything in games that already use Content Streaming; shrinks how much of
+		-- the world is streamed in around you, which is one of the biggest FPS levers in large
+		-- open-world games. A no-op (safely) everywhere else.
+		Global = function(tr)
+			if workspace.StreamingEnabled then
+				track(tr, workspace, "StreamingMinRadius", 64)
+				track(tr, workspace, "StreamingTargetRadius", 96)
+			end
+		end,
+	},
+	lighttech = {
+		-- long shot: forces the cheapest lighting engine on clients where this still applies.
+		-- Harmless no-op elsewhere (track() already swallows unsupported properties).
+		Global = function(tr)
+			local ok, tech = pcall(function()
+				return Enum.Technology.Compatibility
+			end)
+			if ok then
+				track(tr, Lighting, "Technology", tech)
+			end
+		end,
+	},
 }
 
 ---------------------------------------------------------------- texture removal features
@@ -3043,25 +3134,41 @@ function Wings:Refresh()
 		end)
 	end
 	self.created, self.leftParts, self.rightParts = {}, {}, {}
+	self.anchor, self.hrp = nil, nil
 	if not self.S.Enabled then
 		return
 	end
 	self.leftParts = self:_buildSide(self.S.ColorL)
 	self.rightParts = self:_buildSide(self.S.ColorR)
+
+	-- Anchor to the rig's own back-attachment point - the same one Roblox back accessories /
+	-- capes use - so the wings sit flush on the back regardless of body type or R6 vs R15.
+	-- Falls back to a hand-placed offset from HumanoidRootPart if a custom rig lacks one.
+	local char = LocalPlayer.Character
+	if char then
+		local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+		self.anchor = torso and torso:FindFirstChild("BodyBackAttachment")
+		self.hrp = char:FindFirstChild("HumanoidRootPart")
+	end
 end
 
 function Wings:_updateLoop()
 	local need = self.S.Enabled
 	if need and not self._loop then
 		self._loop = RunService.RenderStepped:Connect(function()
-			local char = LocalPlayer.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if not hrp then
-				return
+			local base
+			local anchor = self.anchor
+			if anchor and anchor.Parent then
+				base = anchor.WorldCFrame * CFrame.new(0, 0, 0.15) -- small nudge off the back surface
+			else
+				local hrp = self.hrp
+				if not (hrp and hrp.Parent) then
+					return
+				end
+				base = hrp.CFrame * CFrame.new(0, 0.9, 0.6)
 			end
 			local S = self.S
 			local flap = S.Flap and (math.sin(os.clock() * S.FlapSpeed * 3) * S.FlapAmount) or 0
-			local base = hrp.CFrame * CFrame.new(0, 0.9, 0.5)
 			for _, side in ipairs({ { -1, self.leftParts }, { 1, self.rightParts } }) do
 				local mirror, parts = side[1], side[2]
 				local n = #parts
@@ -3632,10 +3739,6 @@ function Graphics:Destroy()
 	stopPump()
 	Shaders:Apply("Off")
 	Sky:Apply("Off (game default)")
-	if self._statsConn then
-		self._statsConn:Disconnect()
-		self._statsConn = nil
-	end
 end
 
 ---------------------------------------------------------------- UI
@@ -4935,11 +5038,31 @@ local Window = Library:CreateWindow({
 	ToggleKey = Enum.KeyCode.RightShift,
 })
 
+-- STABILITY: every tab builder runs through pcall. Some games/executors lack a newer Instance
+-- class (e.g. Terrain.Clouds) or override a service in a way one feature trips on; if a single
+-- tab build errors, the rest of the menu still comes up instead of the whole script dying.
+local function safeBuild(label, fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[logicsense] " .. label .. " failed to build: " .. tostring(err))
+		task.defer(function()
+			pcall(function()
+				Library:Notify(label .. " tab failed to load - see console (F9)", 5)
+			end)
+		end)
+	end
+	return ok
+end
+
 -- adds the FPS / Textures / Shaders / Sky tabs
-Graphics:BuildTabs(Library, Window)
+safeBuild("FPS/Shaders", function()
+	Graphics:BuildTabs(Library, Window)
+end)
 
 -- adds the Visuals (character) / World (sky, lighting, clouds) / Effects (custom shaders) tabs
-Graphics:BuildVisuals(Library, Window)
+safeBuild("Visuals", function()
+	Graphics:BuildVisuals(Library, Window)
+end)
 
 -- optional: register your own skybox (fill in your own image asset IDs)
 -- Graphics:AddSkybox("My Sky", {
@@ -4956,7 +5079,9 @@ Graphics:BuildVisuals(Library, Window)
 -- })
 
 -- Configs tab (free configs, save / load / import / export / autoload). Must come after all other tabs.
-Graphics:BuildConfigs(Library, Window)
+safeBuild("Configs", function()
+	Graphics:BuildConfigs(Library, Window)
+end)
 
 local Settings = Window:AddTab("Settings")
 local Menu = Settings:AddGroup("Menu", "Left")
@@ -4986,3 +5111,4 @@ Info:AddLabel("removes work, it can't add GPU power.")
 
 Library:SetWatermark("logicsenseee")
 Library:Notify("Loaded - press RightShift to toggle the menu", 4)
+
