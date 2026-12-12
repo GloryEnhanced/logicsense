@@ -1,5 +1,14 @@
 --[[
-logicsense updated!
+ _                 _
+| |  ___    __ _  (_)  ___  ___   ___  _ __    ___   ___
+| | / _ \  / _` | | | / __|/ __| / _ \| '_ \  / __| / _ \
+| || (_) || (_| | | || (__ \__ \|  __/| | | | \__ \|  __/
+|_| \___/  \__, | |_| \___||___/ \___||_| |_| |___/ \___|
+           |___/
+]]
+
+--[[
+logicsense remaster
 ]]
 
 local __mods, __cache = {}, {}
@@ -15,7 +24,6 @@ __mods.SkeetUI = function()
 --!nocheck
 --[[
     SkeetUI - a gamesense/skeet-styled UI library for Roblox (Luau)
-
 
     API overview:
       local Window = Library:CreateWindow({ Title = "...", Size = Vector2.new(620, 420), ToggleKey = Enum.KeyCode.RightShift })
@@ -923,12 +931,89 @@ function Library:CreateWindow(opts)
 		end)
 	end
 
+	---------------------------------------------------------------- tab icons
+	-- drawn from plain frames (no image assets, so nothing can fail to load); 22x22 grid
+	local function buildIcon(name, parent)
+		local holder = New("Frame", {
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(22, 22),
+			Active = false,
+			Parent = parent,
+		})
+		local fills, strokes, holes = {}, {}, {}
+		local function rect(x, y, w, h, o)
+			o = o or {}
+			local f = New("Frame", {
+				BackgroundColor3 = THEME.TextDim,
+				BackgroundTransparency = o.outline and 1 or 0,
+				AnchorPoint = o.rot and Vector2.new(0.5, 0.5) or Vector2.zero,
+				Position = o.rot and UDim2.fromOffset(x + w / 2, y + h / 2) or UDim2.fromOffset(x, y),
+				Size = UDim2.fromOffset(w, h),
+				Rotation = o.rot or 0,
+				Parent = holder,
+			})
+			if o.round then
+				New("UICorner", { CornerRadius = o.round == true and UDim.new(1, 0) or UDim.new(0, o.round), Parent = f })
+			end
+			if o.outline then
+				strokes[#strokes + 1] = New("UIStroke", { Thickness = o.outline, Color = THEME.TextDim, Parent = f })
+			elseif o.hole then
+				holes[#holes + 1] = f
+			else
+				fills[#fills + 1] = f
+			end
+			return f
+		end
+		if name == "Main" then
+			rect(2, 2, 8, 8, { round = 2 }) rect(12, 2, 8, 8, { round = 2 })
+			rect(2, 12, 8, 8, { round = 2 }) rect(12, 12, 8, 8, { round = 2 })
+		elseif name == "FPS" then -- computer monitor
+			rect(1, 2, 20, 13, { outline = 2, round = 3 })
+			rect(9, 16, 4, 3) rect(5, 19, 12, 2, { round = 1 })
+		elseif name == "Textures" then
+			rect(2, 2, 18, 18, { outline = 2 }) rect(2, 2, 9, 9) rect(11, 11, 9, 9)
+		elseif name == "Shaders" then
+			rect(2, 2, 18, 18, { outline = 2, round = true }) rect(7, 7, 8, 8, { round = true })
+		elseif name == "Sky" then -- cloud
+			rect(2, 9, 9, 9, { round = true }) rect(7, 3, 11, 11, { round = true })
+			rect(12, 8, 9, 10, { round = true }) rect(5, 12, 13, 6, { round = 2 })
+		elseif name == "Visuals" then -- eye
+			rect(1, 5, 20, 12, { outline = 2, round = true }) rect(8, 8, 6, 6, { round = true })
+		elseif name == "World" then -- globe
+			rect(2, 2, 18, 18, { outline = 2, round = true }) rect(7, 2, 8, 18, { outline = 1.5, round = true })
+			rect(2, 10, 18, 2)
+		elseif name == "Effects" then -- sparkle
+			rect(10, 1, 2, 20) rect(1, 10, 20, 2)
+			rect(5, 10, 12, 2, { rot = 45 }) rect(5, 10, 12, 2, { rot = -45 })
+		elseif name == "Extras" then
+			rect(2, 2, 18, 18, { outline = 2, round = 4 }) rect(10, 6, 2, 10) rect(6, 10, 10, 2)
+		elseif name == "Configs" then -- sliders
+			rect(2, 5, 18, 2) rect(2, 10, 18, 2) rect(2, 15, 18, 2)
+			rect(12, 3, 6, 6, { round = true }) rect(4, 8, 6, 6, { round = true }) rect(13, 13, 6, 6, { round = true })
+		elseif name == "Settings" then -- gear
+			for _, r in ipairs({ 0, 45, 90, 135 }) do
+				rect(9, 1, 4, 20, { rot = r })
+			end
+			rect(4, 4, 14, 14, { round = true })
+			rect(8, 8, 6, 6, { round = true, hole = true })
+		else
+			New("TextLabel", {
+				Text = string.sub(name, 1, 1), TextXAlignment = CENTER, Size = UDim2.fromScale(1, 1), Parent = holder,
+			})
+		end
+		return function(c, bg)
+			for _, f in ipairs(fills) do f.BackgroundColor3 = c end
+			for _, st in ipairs(strokes) do st.Color = c end
+			for _, h in ipairs(holes) do h.BackgroundColor3 = bg end
+		end
+	end
+
 	function Window:AddTab(name)
 		local Tab = { Name = name, _n = 0 }
 
 		local btn = New("TextButton", {
-			Text = name,
-			TextXAlignment = CENTER,
 			BackgroundColor3 = THEME.SideSel,
 			TextSize = 12,
 			Size = UDim2.new(1, 0, 0, 52),
@@ -954,6 +1039,22 @@ function Library:CreateWindow(opts)
 			Visible = false,
 			Parent = btn,
 		})
+
+		local setIcon = buildIcon(name, btn)
+		setIcon(THEME.TextDim, THEME.Sidebar)
+		-- name tooltip, shown to the right of the icon on hover
+		local tip = New("TextLabel", {
+			Text = name,
+			BackgroundColor3 = THEME.Control,
+			BackgroundTransparency = 0,
+			TextColor3 = THEME.TextBright,
+			Position = UDim2.fromOffset(60, 14),
+			Size = UDim2.fromOffset(0, 24),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Visible = false,
+			ZIndex = 60,
+			Parent = btn,
+		}, { Pad(8, 0, 8, 0), New("UIStroke", { Color = THEME.Border, Thickness = 1 }) })
 
 		local page = New("Frame", {
 			BackgroundTransparency = 1,
@@ -983,10 +1084,10 @@ function Library:CreateWindow(opts)
 
 		function Tab:_SetActive(a)
 			page.Visible = a
-			ind.Visible = false
+			ind.Visible = a
 			topLine.Visible = a
 			btn.BackgroundTransparency = a and 0 or 1
-			btn.TextColor3 = a and THEME.TextBright or THEME.TextDim
+			setIcon(a and THEME.Accent or THEME.TextDim, a and THEME.SideSel or THEME.Sidebar)
 		end
 		function Tab:Select()
 			for _, t in ipairs(Window.Tabs) do
@@ -998,13 +1099,15 @@ function Library:CreateWindow(opts)
 			Tab:Select()
 		end)
 		btn.MouseEnter:Connect(function()
+			tip.Visible = true
 			if not page.Visible then
-				btn.TextColor3 = THEME.Text
+				setIcon(THEME.TextBright, THEME.Sidebar)
 			end
 		end)
 		btn.MouseLeave:Connect(function()
+			tip.Visible = false
 			if not page.Visible then
-				btn.TextColor3 = THEME.TextDim
+				setIcon(THEME.TextDim, THEME.Sidebar)
 			end
 		end)
 
@@ -5680,4 +5783,3 @@ Info:AddLabel("removes work, it can't add GPU power.")
 
 Library:SetWatermark("logicsense")
 Library:Notify("Loaded - press RightShift to toggle the menu", 4)
-
