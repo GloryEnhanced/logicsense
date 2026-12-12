@@ -8,7 +8,7 @@
 ]]
 
 --[[
-logicsense remaster
+logicsense remaster!!!!
 ]]
 
 local __mods, __cache = {}, {}
@@ -26,7 +26,7 @@ __mods.SkeetUI = function()
     SkeetUI - a gamesense/skeet-styled UI library for Roblox (Luau)
 
     API overview:
-      local Window = Library:CreateWindow({ Title = "...", Size = Vector2.new(620, 420), ToggleKey = Enum.KeyCode.RightShift })
+      local Window = Library:CreateWindow({ Title = "...", Size = Vector2.new(790, 560), ToggleKey = Enum.KeyCode.RightShift })
       local Tab    = Window:AddTab("Main")
       local Group  = Tab:AddGroup("General", "Left")        -- "Left" | "Right"
 
@@ -146,13 +146,21 @@ local function Pad(l, t, r, b)
 end
 
 local function GradBar(parent, height)
-	-- v5 look: no rainbow strip, just a thin flat line under the top edge
+	-- thin accent strip under the top edge, fading out toward both ends
 	return New("Frame", {
-		BackgroundColor3 = THEME.Border,
-		Position = UDim2.fromOffset(0, (height or 2) - 1),
-		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = THEME.Accent,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, height or 2),
 		ZIndex = 5,
 		Parent = parent,
+	}, {
+		New("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.85),
+				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(1, 0.85),
+			}),
+		}),
 	})
 end
 
@@ -612,6 +620,10 @@ function Library:ApplyConfig(data, reset)
 end
 
 function Library:Unload()
+	if self._restoreIcon then
+		self._restoreIcon()
+		self._restoreIcon = nil
+	end
 	for _, c in ipairs(self._conns) do
 		c:Disconnect()
 	end
@@ -789,6 +801,17 @@ function Library:CreateWindow(opts)
 			Parent = root,
 		})
 	end
+	-- soft drop shadow: three stacked, increasingly faint frames just outside the window edge
+	for i, pad in ipairs({ 5, 11, 18 }) do
+		New("Frame", {
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.72 + i * 0.08,
+			Position = UDim2.fromOffset(-pad, -pad + 4),
+			Size = UDim2.new(1, pad * 2, 1, pad * 2),
+			ZIndex = 0,
+			Parent = root,
+		}, { New("UICorner", { CornerRadius = UDim.new(0, pad) }) })
+	end
 	layer(THEME.Border, 1, 1)
 	local body = layer(THEME.Background, 2, 4)
 	body.ClipsDescendants = true
@@ -837,6 +860,69 @@ function Library:CreateWindow(opts)
 		titleLabel.Text = t
 	end
 
+	-- custom cursor: only exists while the menu is open (the normal cursor is hidden meanwhile)
+	local cursor, ring, prevIcon, iconHidden
+	if not Library.Touch then
+		cursor = New("Frame", {
+			BackgroundTransparency = 1, -- (a Frame defaults to opaque - that was the grey block)
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(30, 30),
+			Visible = false,
+			ZIndex = 500,
+			Parent = self.Gui,
+		})
+		local function circle(size, z, props)
+			props.AnchorPoint, props.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+			props.Size, props.ZIndex, props.Parent = UDim2.fromOffset(size, size), z, cursor
+			props.BackgroundTransparency = props.BackgroundTransparency or 1
+			return New("Frame", props, { New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		end
+		local glow = circle(26, 500, {})
+		New("UIStroke", { Color = THEME.Accent, Thickness = 5, Transparency = 0.86, Parent = glow }) -- soft glow
+		local shadow = circle(17, 500, {})
+		New("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3, Transparency = 0.5, Parent = shadow })
+		ring = circle(15, 501, {})
+		New("UIStroke", { Color = THEME.Accent, Thickness = 1.5, Parent = ring })
+		circle(3, 502, { BackgroundColor3 = THEME.TextBright, BackgroundTransparency = 0 })
+		connect(RunService.RenderStepped, function()
+			if cursor.Visible then
+				local m = UIS:GetMouseLocation()
+				cursor.Position = UDim2.fromOffset(m.X, m.Y)
+				UIS.MouseIconEnabled = false -- some games turn it back on every frame
+			end
+		end)
+		connect(UIS.InputBegan, function(i)
+			if cursor.Visible and i.UserInputType == Enum.UserInputType.MouseButton1 then
+				ring.Size = UDim2.fromOffset(9, 9)
+			end
+		end)
+		connect(UIS.InputEnded, function(i)
+			if i.UserInputType == Enum.UserInputType.MouseButton1 then
+				ring.Size = UDim2.fromOffset(15, 15)
+			end
+		end)
+		Library._restoreIcon = function()
+			if iconHidden then
+				iconHidden = false
+				UIS.MouseIconEnabled = prevIcon ~= false
+			end
+		end
+	end
+	local function setCursor(on)
+		if not cursor then
+			return
+		end
+		cursor.Visible = on
+		if on then
+			if not iconHidden then
+				prevIcon, iconHidden = UIS.MouseIconEnabled, true
+			end
+			UIS.MouseIconEnabled = false
+		else
+			Library._restoreIcon()
+		end
+	end
+
 	function Window:Toggle(v)
 		if v == nil then
 			v = not root.Visible
@@ -844,8 +930,10 @@ function Library:CreateWindow(opts)
 		root.Visible = v
 		modal.Modal = v
 		Library.MenuVisible = v
+		setCursor(v)
 		ClosePopup()
 	end
+	setCursor(root.Visible)
 
 	connect(UIS.InputBegan, function(i, gp)
 		if not gp and i.KeyCode == Window.ToggleKey then
@@ -992,6 +1080,10 @@ function Library:CreateWindow(opts)
 		elseif name == "Configs" then -- sliders
 			rect(2, 5, 18, 2) rect(2, 10, 18, 2) rect(2, 15, 18, 2)
 			rect(12, 3, 6, 6, { round = true }) rect(4, 8, 6, 6, { round = true }) rect(13, 13, 6, 6, { round = true })
+		elseif name == "Tools" then -- wrench
+			rect(9, 7, 4, 15, { rot = 45 })
+			rect(2, 2, 10, 10, { round = true })
+			rect(6, 6, 6, 6, { round = true, hole = true })
 		elseif name == "Settings" then -- gear
 			for _, r in ipairs({ 0, 45, 90, 135 }) do
 				rect(9, 1, 4, 20, { rot = r })
@@ -1754,7 +1846,7 @@ end
 --    per-frame TIME BUDGET (Graphics.Budget, default 2.5 ms). The pump shrinks its budget further when
 --    the frame rate is already low, so enabling many features at once (max FPS preset) stays smooth
 --    instead of freezing the game while thousands of properties change in one frame.
-Graphics.Budget = 0.0025
+Graphics.Budget = 0.0015
 
 local activeInst = {} -- features currently enabled that have an Inst handler
 local activeCount = 0
@@ -2304,6 +2396,7 @@ local Shaders = {
 		"Cyberpunk", "Horror", "Underwater", "Sepia", "Pastel", "Desert Heat",
 		"Matrix", "Arctic", "Toxic", "Moody Fog", "Vintage Film", "Golden Glow",
 		"Bright & Clean", "Anime", "Nightclub", "Autumn", "Sunrise", "Nuclear", "Lo-Fi", "Ocean Blue",
+		"Ultra Realistic", "Cinematic HDR", "Crystal Clear", "Golden Cinematic", "Photo Mode",
 	},
 	Presets = {
 		["Low Quality"] = {
@@ -2336,6 +2429,47 @@ local Shaders = {
 			Rays = { Intensity = 0.06, Spread = 0.5 },
 			Atmo = { Density = 0.35, Offset = 0, Color = C(200, 205, 210), Decay = C(110, 115, 120), Glare = 0.1, Haze = 1.5 },
 			Light = { ExposureCompensation = 0.1, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1 },
+		},
+		-- the best-looking set: layered bloom + sun rays + grade + depth of field + atmosphere.
+		-- (more effects = more GPU work, so pair them with Sky/lighting rather than the FPS booster)
+		["Ultra Realistic"] = {
+			Bloom = { Intensity = 0.3, Size = 32, Threshold = 1.6 },
+			CC = { Contrast = 0.14, Saturation = 0.12, Brightness = 0.01, Tint = C(255, 250, 244) },
+			Rays = { Intensity = 0.1, Spread = 0.6 },
+			DOF = { FarIntensity = 0.12, NearIntensity = 0, FocusDistance = 80, InFocusRadius = 55 },
+			Atmo = { Density = 0.3, Offset = 0.2, Color = C(199, 208, 222), Decay = C(106, 121, 145), Glare = 0.3, Haze = 1.2 },
+			Light = { ExposureCompensation = 0.2, ShadowSoftness = 0.15, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1 },
+		},
+		["Cinematic HDR"] = {
+			Bloom = { Intensity = 0.55, Size = 42, Threshold = 1.1 },
+			CC = { Contrast = 0.24, Saturation = 0.08, Brightness = -0.01, Tint = C(255, 242, 230) },
+			Rays = { Intensity = 0.16, Spread = 0.7 },
+			DOF = { FarIntensity = 0.2, NearIntensity = 0.05, FocusDistance = 55, InFocusRadius = 35 },
+			Atmo = { Density = 0.34, Offset = 0.25, Color = C(190, 198, 214), Decay = C(95, 105, 130), Glare = 0.5, Haze = 1.6 },
+			Light = { ExposureCompensation = 0.15, ShadowSoftness = 0.2 },
+		},
+		["Crystal Clear"] = {
+			Bloom = { Intensity = 0.14, Size = 20, Threshold = 1.9 },
+			CC = { Contrast = 0.13, Saturation = 0.3, Brightness = 0.02, Tint = C(252, 253, 255) },
+			Rays = { Intensity = 0.05, Spread = 0.4 },
+			Atmo = { Density = 0.14, Offset = 0, Color = C(205, 220, 240), Decay = C(140, 160, 190), Glare = 0, Haze = 0.4 },
+			Light = { ExposureCompensation = 0.1, EnvironmentSpecularScale = 1 },
+		},
+		["Golden Cinematic"] = {
+			Bloom = { Intensity = 0.5, Size = 38, Threshold = 1.2 },
+			CC = { Contrast = 0.2, Saturation = 0.18, Brightness = 0.01, Tint = C(255, 226, 190) },
+			Rays = { Intensity = 0.22, Spread = 0.8 },
+			DOF = { FarIntensity = 0.14, NearIntensity = 0, FocusDistance = 70, InFocusRadius = 45 },
+			Atmo = { Density = 0.3, Offset = 0.3, Color = C(255, 214, 170), Decay = C(255, 150, 90), Glare = 0.8, Haze = 1.4 },
+			Light = { ExposureCompensation = 0.2, ShadowSoftness = 0.2, ColorShift_Top = C(255, 200, 140) },
+		},
+		["Photo Mode"] = {
+			Bloom = { Intensity = 0.4, Size = 30, Threshold = 1.4 },
+			CC = { Contrast = 0.2, Saturation = 0.22, Brightness = 0.02, Tint = C(255, 248, 240) },
+			Rays = { Intensity = 0.14, Spread = 0.7 },
+			DOF = { FarIntensity = 0.3, NearIntensity = 0.1, FocusDistance = 40, InFocusRadius = 25 },
+			Atmo = { Density = 0.28, Offset = 0.2, Color = C(200, 210, 225), Decay = C(110, 120, 140), Glare = 0.4, Haze = 1 },
+			Light = { ExposureCompensation = 0.2, ShadowSoftness = 0.1 },
 		},
 		["Vibrant"] = {
 			Bloom = { Intensity = 0.35, Size = 26, Threshold = 1.5 },
@@ -3475,7 +3609,9 @@ local Wings = {
 	S = {
 		Enabled = false,
 		Style = "Angel",
-		ColorL = WING_STYLES["Angel"].Base, ColorR = WING_STYLES["Angel"].Tip, -- base / tip colour
+		ColorL = WING_STYLES["Angel"].Base, ColorR = WING_STYLES["Angel"].Base, -- left / right wing colour
+		Tip = WING_STYLES["Angel"].Tip, TipBlend = 1, -- feather tips fade toward this colour
+		Halo = false, HaloColor = C(255, 232, 150),
 		Size = 1, Spread = 55,
 		Flap = true, FlapSpeed = 1, FlapAmount = 22,
 		Glow = false, Sparkles = false,
@@ -3484,7 +3620,7 @@ local Wings = {
 
 function Wings:_build()
 	local S = self.S
-	local base, tip = S.ColorL, S.ColorR
+	local tip = S.Tip
 	local material = S.Glow and Enum.Material.Neon or Enum.Material.SmoothPlastic
 	local parent = workspace.CurrentCamera or workspace
 	local feathers, parts = {}, {}
@@ -3496,6 +3632,8 @@ function Wings:_build()
 				local len = (row.l0 + (row.l1 - row.l0) * t) * S.Size * (1 + rng:NextNumber(-0.05, 0.05))
 				local wid = len * row.wr
 				local blend = math.clamp(row.c + t * 0.25 + rng:NextNumber(-0.06, 0.06), 0, 1)
+				local base = mirror < 0 and S.ColorL or S.ColorR
+				blend = math.clamp(blend * S.TipBlend, 0, 1)
 				local part = Instance.new("Part")
 				part.Name = PREFIX .. "WingFeather"
 				part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
@@ -3532,8 +3670,26 @@ function Wings:_build()
 			end
 		end
 	end
-	self.created, self.parts, self.feathers = parts, parts, feathers
+	self.parts, self.feathers = parts, feathers
 	self.cfs = table.create(#parts, CFrame.new())
+	local created = table.clone(parts)
+	-- halo: a ring of small glowing beads floating over the head
+	local halo = {}
+	if S.Halo then
+		for k = 1, 18 do
+			local bead = Instance.new("Part")
+			bead.Name = PREFIX .. "WingHalo"
+			bead.Shape = Enum.PartType.Ball
+			bead.Anchored, bead.CanCollide, bead.CanQuery, bead.CanTouch, bead.CastShadow = true, false, false, false, false
+			bead.Material = Enum.Material.Neon
+			bead.Color = S.HaloColor
+			bead.Size = Vector3.one * math.max(0.12, 0.2 * S.Size)
+			bead.Parent = parent
+			halo[k] = bead
+			created[#created + 1] = bead
+		end
+	end
+	self.halo, self.haloCfs, self.created = halo, table.create(#halo, CFrame.new()), created
 end
 
 -- rebuilds the feather parts from the current settings (colour / size / glow / sparkles need new
@@ -3545,7 +3701,8 @@ function Wings:Refresh()
 		end)
 	end
 	self.created, self.parts, self.feathers, self.cfs = {}, {}, {}, {}
-	self.anchor, self.hrp = nil, nil
+	self.halo, self.haloCfs = {}, {}
+	self.anchor, self.hrp, self.head = nil, nil, nil
 	if not self.S.Enabled then
 		self._built = false
 		return
@@ -3564,6 +3721,7 @@ function Wings:Refresh()
 		local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
 		self.anchor = torso and torso:FindFirstChild("BodyBackAttachment")
 		self.hrp = char:FindFirstChild("HumanoidRootPart")
+		self.head = char:FindFirstChild("Head")
 	end
 end
 
@@ -3639,6 +3797,22 @@ function Wings:_updateLoop()
 					p.CFrame = cfs[i]
 				end
 			end
+
+			local halo = self.halo or {}
+			local head = self.head
+			if #halo > 0 and head and head.Parent then
+				local hc = head.CFrame * CFrame.new(0, head.Size.Y * 0.5 + (0.75 + math.sin(now * 2) * 0.05) * size, 0)
+				local r, n, hcfs = 0.8 * size, #halo, self.haloCfs
+				for k = 1, n do
+					local a = k / n * math.pi * 2 + now * 0.7
+					hcfs[k] = hc * CFrame.new(math.cos(a) * r, 0, math.sin(a) * r)
+				end
+				if not pcall(workspace.BulkMoveTo, workspace, halo, hcfs, Enum.BulkMoveMode.FireCFrameChanged) then
+					for k, b in ipairs(halo) do
+						b.CFrame = hcfs[k]
+					end
+				end
+			end
 		end)
 	elseif not need and self._loop then
 		self._loop:Disconnect()
@@ -3665,7 +3839,7 @@ function Wings:Set(key, value)
 	if key == "Style" then
 		local st = WING_STYLES[value]
 		if st then
-			S.ColorL, S.ColorR, S.Glow = st.Base, st.Tip, st.Glow
+			S.ColorL, S.ColorR, S.Tip, S.Glow = st.Base, st.Base, st.Tip, st.Glow
 		end
 	end
 	self:Init()
@@ -4185,8 +4359,324 @@ end
 
 Graphics.CameraMod = CameraMod
 
+---------------------------------------------------------------- tools (HUD, crosshair, utilities)
+-- Quality-of-life features that don't touch the game world: a performance HUD, an on-screen
+-- crosshair (cosmetic overlay), anti-AFK, a clean screenshot mode, a time-of-day lock, Roblox UI
+-- hiding and rejoin buttons. Own ScreenGui + own connections, fully removed on Destroy.
+local Tools = {
+	tr = newTracker(),
+	S = {
+		Crosshair = false, CrossStyle = "Cross", CrossColor = C(150, 172, 62), CrossSize = 8, CrossThick = 2,
+		CrossGap = 4, CrossAlpha = 1, CrossOutline = true,
+		HUD = false, HUDPos = "Top Right",
+		AntiAFK = false,
+		TimeLock = false, TimeHour = 14,
+		Clean = false,
+	},
+	_hist = {},
+	_hidden = {},
+}
+Tools.CrossStyles = { "Cross", "T-Cross", "Dot", "Circle", "Cross + Dot", "Square" }
+Tools.HUDPositions = { "Top Right", "Top Left", "Bottom Right", "Bottom Left" }
+
+function Tools:_gui()
+	if self._screen and self._screen.Parent then
+		return self._screen
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = PREFIX .. "Tools"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 20
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+	self._screen = gui
+	return gui
+end
+
+------------------------------------------------ crosshair
+function Tools:RefreshCrosshair()
+	if self._cross then
+		self._cross:Destroy()
+		self._cross = nil
+	end
+	local S = self.S
+	if not S.Crosshair then
+		return
+	end
+	local root = Instance.new("Frame")
+	root.Name = "Crosshair"
+	root.BackgroundTransparency = 1
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
+	root.Position = UDim2.fromScale(0.5, 0.5)
+	root.Size = UDim2.fromOffset(0, 0)
+	root.Parent = self:_gui()
+	self._cross = root
+
+	local col, t, g, sz, alpha = S.CrossColor, S.CrossThick, S.CrossGap, S.CrossSize, 1 - S.CrossAlpha
+	local function piece(x, y, w, h, round, outline)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromOffset(x, y)
+		f.Size = UDim2.fromOffset(w, h)
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = col
+		f.BackgroundTransparency = outline and 1 or alpha
+		if round then
+			local uc = Instance.new("UICorner")
+			uc.CornerRadius = UDim.new(1, 0)
+			uc.Parent = f
+		end
+		if S.CrossOutline or outline then
+			local st = Instance.new("UIStroke")
+			st.Thickness = outline and t or 1
+			st.Color = outline and col or Color3.new(0, 0, 0)
+			st.Transparency = alpha
+			st.Parent = f
+		end
+		f.Parent = root
+		return f
+	end
+	local style = S.CrossStyle
+	local reach = g + sz / 2
+	if style == "Cross" or style == "Cross + Dot" or style == "T-Cross" then
+		if style ~= "T-Cross" then
+			piece(0, -reach, t, sz) -- top
+		end
+		piece(0, reach, t, sz) -- bottom
+		piece(-reach, 0, sz, t) -- left
+		piece(reach, 0, sz, t) -- right
+	end
+	if style == "Dot" or style == "Cross + Dot" or style == "T-Cross" then
+		local d = math.max(2, t + 1)
+		piece(0, 0, d, d, true)
+	end
+	if style == "Circle" then
+		piece(0, 0, sz * 2 + g, sz * 2 + g, true, true)
+		piece(0, 0, math.max(2, t), math.max(2, t), true)
+	elseif style == "Square" then
+		piece(0, 0, sz * 2 + g, sz * 2 + g, false, true)
+	end
+end
+
+------------------------------------------------ performance HUD
+local HUD_BARS = 40
+function Tools:RefreshHUD()
+	if self._hud then
+		self._hud:Destroy()
+		self._hud, self._hudLabel, self._bars = nil, nil, nil
+	end
+	local S = self.S
+	if not S.HUD then
+		return
+	end
+	local right = string.find(S.HUDPos, "Right") ~= nil
+	local bottom = string.find(S.HUDPos, "Bottom") ~= nil
+	local acc = C(150, 172, 62)
+	local f = Instance.new("Frame")
+	f.Name = "HUD"
+	f.BackgroundColor3 = C(13, 13, 14)
+	f.BackgroundTransparency = 0.12
+	f.BorderSizePixel = 0
+	f.AnchorPoint = Vector2.new(right and 1 or 0, bottom and 1 or 0)
+	f.Position = UDim2.new(right and 1 or 0, right and -12 or 12, bottom and 1 or 0, bottom and -12 or 12)
+	f.Size = UDim2.fromOffset(196, 112)
+	local st = Instance.new("UIStroke")
+	st.Color = C(46, 46, 50)
+	st.Parent = f
+	local line = Instance.new("Frame")
+	line.BackgroundColor3 = acc
+	line.BorderSizePixel = 0
+	line.Size = UDim2.new(1, 0, 0, 2)
+	line.Parent = f
+	local lbl = Instance.new("TextLabel")
+	lbl.BackgroundTransparency = 1
+	lbl.Position = UDim2.fromOffset(8, 6)
+	lbl.Size = UDim2.new(1, -16, 0, 56)
+	lbl.Font = Enum.Font.Code
+	lbl.TextSize = 13
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextYAlignment = Enum.TextYAlignment.Top
+	lbl.TextColor3 = C(220, 220, 224)
+	lbl.Text = "..."
+	lbl.Parent = f
+	local graph = Instance.new("Frame")
+	graph.BackgroundColor3 = C(24, 24, 26)
+	graph.BorderSizePixel = 0
+	graph.Position = UDim2.fromOffset(8, 66)
+	graph.Size = UDim2.new(1, -16, 0, 38)
+	graph.ClipsDescendants = true
+	graph.Parent = f
+	local bars = {}
+	local w = 1 / HUD_BARS
+	for i = 1, HUD_BARS do
+		local b = Instance.new("Frame")
+		b.BorderSizePixel = 0
+		b.AnchorPoint = Vector2.new(0, 1)
+		b.Position = UDim2.new(w * (i - 1), 1, 1, 0)
+		b.Size = UDim2.new(w, -1, 0, 0)
+		b.BackgroundColor3 = acc
+		b.Parent = graph
+		bars[i] = b
+	end
+	f.Parent = self:_gui()
+	self._hud, self._hudLabel, self._bars = f, lbl, bars
+end
+
+-- called every 0.5 s with the current FPS / frame time
+function Tools:Tick(fps, ms)
+	local h = self._hist
+	h[#h + 1] = fps
+	if #h > HUD_BARS then
+		table.remove(h, 1)
+	end
+	local lbl = self._hudLabel
+	if not (self._hud and lbl) then
+		return
+	end
+	local lo, hi, sum = math.huge, 0, 0
+	for _, v in ipairs(h) do
+		lo, hi, sum = math.min(lo, v), math.max(hi, v), sum + v
+	end
+	local ping = "n/a"
+	pcall(function()
+		ping = string.format("%d ms", math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()))
+	end)
+	local mem = "n/a"
+	pcall(function()
+		mem = string.format("%d MB", math.floor(Stats:GetTotalMemoryUsageMb()))
+	end)
+	lbl.Text = string.format(
+		"FPS %d  (min %d  avg %d  max %d)\nFrame %.1f ms\nPing %s\nMemory %s",
+		fps, lo, math.floor(sum / #h), hi, ms, ping, mem
+	)
+	local scale = math.max(hi, 60) * 1.1
+	local bars = self._bars
+	for i = 1, HUD_BARS do
+		local v = h[#h - HUD_BARS + i]
+		local b = bars[i]
+		if v then
+			b.Size = UDim2.new(1 / HUD_BARS, -1, math.clamp(v / scale, 0.04, 1), 0)
+			b.BackgroundColor3 = v >= 60 and C(150, 172, 62) or (v >= 30 and C(220, 180, 60) or C(210, 70, 60))
+		else
+			b.Size = UDim2.new(1 / HUD_BARS, -1, 0, 0)
+		end
+	end
+end
+
+------------------------------------------------ anti-AFK
+function Tools:SetAntiAFK(on)
+	self.S.AntiAFK = on
+	if on and not self._afk then
+		self._afk = LocalPlayer.Idled:Connect(function()
+			pcall(function()
+				local vu = game:GetService("VirtualUser")
+				vu:CaptureController()
+				vu:ClickButton2(Vector2.new())
+			end)
+		end)
+	elseif not on and self._afk then
+		self._afk:Disconnect()
+		self._afk = nil
+	end
+end
+
+------------------------------------------------ time lock
+function Tools:SetTimeLock(on, hour)
+	local S = self.S
+	S.TimeLock = on
+	if hour then
+		S.TimeHour = hour
+	end
+	if on and not self._timeConn then
+		self._origTime = Lighting.ClockTime
+		self._timeConn = RunService.Heartbeat:Connect(function()
+			if Lighting.ClockTime ~= S.TimeHour then
+				Lighting.ClockTime = S.TimeHour -- the game's own day/night cycle keeps fighting this, so it is re-applied
+			end
+		end)
+	elseif not on and self._timeConn then
+		self._timeConn:Disconnect()
+		self._timeConn = nil
+		if self._origTime then
+			Lighting.ClockTime = self._origTime
+		end
+	end
+end
+
+------------------------------------------------ roblox UI hiding / clean screenshot mode
+local CORE_TYPES = {
+	Chat = Enum.CoreGuiType.Chat,
+	PlayerList = Enum.CoreGuiType.PlayerList,
+	Backpack = Enum.CoreGuiType.Backpack,
+	Health = Enum.CoreGuiType.Health,
+	EmotesMenu = Enum.CoreGuiType.EmotesMenu,
+}
+function Tools:HideCore(key, hide)
+	local t = CORE_TYPES[key]
+	if not t then
+		return
+	end
+	local sg = game:GetService("StarterGui")
+	if hide then
+		if self._hidden[key] == nil then
+			local ok, cur = pcall(sg.GetCoreGuiEnabled, sg, t)
+			self._hidden[key] = ok and cur or true
+		end
+		pcall(sg.SetCoreGuiEnabled, sg, t, false)
+	elseif self._hidden[key] ~= nil then
+		pcall(sg.SetCoreGuiEnabled, sg, t, self._hidden[key])
+		self._hidden[key] = nil
+	end
+end
+
+function Tools:SetClean(on)
+	self.S.Clean = on
+	if on then
+		for _, g in ipairs(LocalPlayer:WaitForChild("PlayerGui"):GetChildren()) do
+			if g:IsA("ScreenGui") and not isOurs(g) and g.Name ~= "SkeetUI" then
+				track(self.tr, g, "Enabled", false)
+			end
+		end
+		for key in pairs(CORE_TYPES) do
+			self:HideCore(key, true)
+		end
+	else
+		restore(self.tr)
+		for key in pairs(CORE_TYPES) do
+			self:HideCore(key, false)
+		end
+	end
+end
+
+------------------------------------------------ rejoin
+function Tools:Rejoin(sameServer)
+	local ts = game:GetService("TeleportService")
+	if sameServer and game.JobId ~= "" then
+		pcall(ts.TeleportToPlaceInstance, ts, game.PlaceId, game.JobId, LocalPlayer)
+	else
+		pcall(ts.Teleport, ts, game.PlaceId, LocalPlayer)
+	end
+end
+
+function Tools:Destroy()
+	self:SetAntiAFK(false)
+	self:SetTimeLock(false)
+	self:SetClean(false)
+	for key in pairs(CORE_TYPES) do
+		self:HideCore(key, false)
+	end
+	if self._screen then
+		self._screen:Destroy()
+		self._screen, self._cross, self._hud = nil, nil, nil
+	end
+end
+
+Graphics.Tools = Tools
+
 ---------------------------------------------------------------- teardown
 function Graphics:Destroy()
+	Tools:Destroy()
 	Character:Destroy()
 	Wings:Destroy()
 	Custom:Destroy()
@@ -4253,6 +4743,54 @@ function Graphics:BuildTabs(Library, Window)
 		end
 	end
 
+	---------------------------------------------------------------- FPS guard
+	-- Every change is measured: FPS averaged before vs. after. If the average drops more than 12%,
+	-- the change is undone and you are told, so a "booster" can never leave you slower than before.
+	local guardState = { skip = false, pending = nil }
+	local hist = {}
+	Library:OnStats(function(f)
+		hist[#hist + 1] = f
+		if #hist > 12 then
+			table.remove(hist, 1)
+		end
+	end)
+	local function avgLast(n)
+		local sum, c = 0, 0
+		for i = math.max(1, #hist - n + 1), #hist do
+			sum += hist[i]
+			c += 1
+		end
+		return c > 0 and sum / c or 0, c
+	end
+	local function armGuard(label, undo)
+		if guardState.skip or Library.Flags["fps_guard"] == false then
+			return
+		end
+		local g = guardState.pending
+		if g then
+			g.undo[#g.undo + 1] = undo -- changes made while a check is running are judged together
+			return
+		end
+		local base, n = avgLast(6)
+		if n < 4 then
+			return -- not enough samples yet to judge fairly
+		end
+		g = { undo = { undo }, label = label }
+		guardState.pending = g
+		task.delay(9, function() -- give the time-sliced scan a few seconds to finish first
+			guardState.pending = nil
+			local after, m = avgLast(6)
+			if m >= 4 and base > 0 and after < base * 0.88 then
+				guardState.skip = true
+				for _, u in ipairs(g.undo) do
+					pcall(u)
+				end
+				guardState.skip = false
+				Library:Notify(string.format("FPS guard: %s lowered FPS (%d -> %d), undone", g.label, math.floor(base), math.floor(after)), 5)
+			end
+		end)
+	end
+
 	local presets = {
 		["Off"] = {},
 		["Light"] = { fps_shadows = true, fps_particles = true, fps_postfx = true },
@@ -4302,6 +4840,11 @@ function Graphics:BuildTabs(Library, Window)
 		Values = { "Off", "Light", "Balanced", "Extreme", "Max FPS (165+)" },
 		Default = 1,
 		Callback = function(v)
+			if v ~= "Off" then
+				armGuard("preset " .. v, function()
+					setFlags({})
+				end)
+			end
 			setFlags(presets[v])
 			if (v == "Extreme" or v == "Max FPS (165+)") and O["fps_cap"] then
 				O["fps_cap"]:Set("Unlimited") -- a booster is pointless under a 60 fps cap
@@ -4313,10 +4856,18 @@ function Graphics:BuildTabs(Library, Window)
 		g:AddToggle("fps_" .. t[1], {
 			Text = t[2],
 			Callback = function(v)
+				if v then
+					armGuard(t[2], function()
+						if O["fps_" .. t[1]] then
+							O["fps_" .. t[1]]:Set(false)
+						end
+					end)
+				end
 				self_:SetFeature("Booster", t[1], v)
 			end,
 		})
 	end
+	g:AddToggle("fps_guard", { Text = "FPS guard (undo changes that cost FPS)", Default = true })
 	g:AddSlider("fps_cull_dist", {
 		Text = "Culling distance", Min = 50, Max = 1500, Default = 300, Increment = 10, Suffix = " studs",
 		Callback = function(v)
@@ -4369,6 +4920,7 @@ function Graphics:BuildTabs(Library, Window)
 		Text = "Auto booster (reaches target FPS)",
 		Callback = function(v)
 			autoOn = v
+			guardState.skip = v -- the auto booster does its own measuring
 			if not v then
 				for _, flag in ipairs(autoEnabled) do
 					if O[flag] then
@@ -4774,14 +5326,15 @@ function Graphics:BuildVisuals(Library, Window)
 			if st then
 				syncing = true
 				pcall(function() O["wings_color_l"]:Set(st.Base) end)
-				pcall(function() O["wings_color_r"]:Set(st.Tip) end)
+				pcall(function() O["wings_color_r"]:Set(st.Base) end)
+				pcall(function() O["wings_tip"]:Set(st.Tip) end)
 				pcall(function() O["wings_glow"]:Set(st.Glow) end)
 				syncing = false
 			end
 		end,
 	})
 	wg:AddColorPicker("wings_color_l", {
-		Text = "Base colour (root)", Default = Wings.S.ColorL,
+		Text = "Left wing color", Default = Wings.S.ColorL,
 		Callback = function(v)
 			if not syncing then
 				Wings:Set("ColorL", v)
@@ -4789,12 +5342,23 @@ function Graphics:BuildVisuals(Library, Window)
 		end,
 	})
 	wg:AddColorPicker("wings_color_r", {
-		Text = "Tip colour", Default = Wings.S.ColorR,
+		Text = "Right wing color", Default = Wings.S.ColorR,
 		Callback = function(v)
 			if not syncing then
 				Wings:Set("ColorR", v)
 			end
 		end,
+	})
+	wg:AddColorPicker("wings_tip", {
+		Text = "Feather tip color", Default = Wings.S.Tip,
+		Callback = function(v)
+			if not syncing then
+				Wings:Set("Tip", v)
+			end
+		end,
+	})
+	wg:AddSlider("wings_tip_blend", {
+		Text = "Tip fade", Min = 0, Max = 1.5, Default = 1, Increment = 0.05, Callback = wings("TipBlend"),
 	})
 	wg:AddSlider("wings_size", {
 		Text = "Size", Min = 0.5, Max = 3, Default = 1, Increment = 0.1, Callback = wings("Size"),
@@ -4811,12 +5375,16 @@ function Graphics:BuildVisuals(Library, Window)
 	})
 	toggle(wg, "wings_glow", { Text = "Neon glow", Callback = wings("Glow") })
 	toggle(wg, "wings_sparkles", { Text = "Sparkles", Callback = wings("Sparkles") })
+	toggle(wg, "wings_halo", { Text = "Halo", Callback = wings("Halo") })
+	wg:AddColorPicker("wings_halo_color", {
+		Text = "Halo color", Default = Wings.S.HaloColor, Callback = wings("HaloColor"),
+	})
 	wg:AddLabel("70 soft ellipsoid feathers, 6 rows.")
 
 	local rg = vis:AddGroup("Reset", "Right")
 	rg:AddButton("Reset character visuals", function()
 		for _, flag in ipairs({
-			"char_enabled", "char_rainbow", "char_outline", "char_trail", "char_aura", "char_glow", "wings_enabled", "wings_sparkles",
+			"char_enabled", "char_rainbow", "char_outline", "char_trail", "char_aura", "char_glow", "wings_enabled", "wings_sparkles", "wings_halo",
 		}) do
 			O[flag]:Set(false)
 		end
@@ -5176,6 +5744,74 @@ function Graphics:BuildVisuals(Library, Window)
 			Overlay:Update()
 		end,
 	})
+end
+
+---------------------------------------------------------------- Tools tab
+function Graphics:BuildTools(Library, Window)
+	local Tools = self.Tools
+	local O = Library.Options
+	local tab = Window:AddTab("Tools")
+
+	local function set(key, after)
+		return function(v)
+			Tools.S[key] = v
+			if after then
+				after()
+			end
+		end
+	end
+
+	-- performance HUD
+	local hg = tab:AddGroup("Performance HUD", "Left")
+	hg:AddToggle("tools_hud", { Text = "Show HUD (FPS, ping, memory, graph)", Callback = set("HUD", function() Tools:RefreshHUD() end) })
+	hg:AddDropdown("tools_hud_pos", {
+		Text = "Position", Values = Tools.HUDPositions, Default = 1,
+		Callback = set("HUDPos", function() Tools:RefreshHUD() end),
+	})
+	hg:AddLabel("Green >= 60 FPS, yellow >= 30, red below.")
+	Library:OnStats(function(fps, ms)
+		Tools:Tick(fps, ms)
+	end)
+
+	-- crosshair
+	local cg = tab:AddGroup("Crosshair overlay", "Left")
+	local function ch()
+		Tools:RefreshCrosshair()
+	end
+	cg:AddToggle("tools_cross", { Text = "Show crosshair", Callback = set("Crosshair", ch) })
+	cg:AddDropdown("tools_cross_style", { Text = "Style", Values = Tools.CrossStyles, Default = 1, Callback = set("CrossStyle", ch) })
+	cg:AddColorPicker("tools_cross_color", { Text = "Color", Default = Tools.S.CrossColor, Callback = set("CrossColor", ch) })
+	cg:AddSlider("tools_cross_size", { Text = "Size", Min = 2, Max = 30, Default = 8, Increment = 1, Callback = set("CrossSize", ch) })
+	cg:AddSlider("tools_cross_thick", { Text = "Thickness", Min = 1, Max = 8, Default = 2, Increment = 1, Callback = set("CrossThick", ch) })
+	cg:AddSlider("tools_cross_gap", { Text = "Gap", Min = 0, Max = 20, Default = 4, Increment = 1, Callback = set("CrossGap", ch) })
+	cg:AddSlider("tools_cross_alpha", { Text = "Opacity", Min = 0.2, Max = 1, Default = 1, Increment = 0.05, Callback = set("CrossAlpha", ch) })
+	cg:AddToggle("tools_cross_outline", { Text = "Black outline", Default = true, Callback = set("CrossOutline", ch) })
+
+	-- utilities
+	local ug = tab:AddGroup("Utilities", "Right")
+	ug:AddToggle("tools_afk", { Text = "Anti-AFK (no idle kick)", Callback = function(v) Tools:SetAntiAFK(v) end })
+	ug:AddToggle("tools_timelock", { Text = "Lock time of day", Callback = function(v) Tools:SetTimeLock(v) end })
+	ug:AddSlider("tools_hour", {
+		Text = "Locked hour", Min = 0, Max = 24, Default = 14, Increment = 0.1,
+		Callback = function(v)
+			Tools.S.TimeHour = v
+		end,
+	})
+	ug:AddToggle("tools_clean", { Text = "Clean screenshot mode", Callback = function(v) Tools:SetClean(v) end })
+	ug:AddLabel("Hides every game and Roblox GUI.")
+	ug:AddButton("Rejoin same server", function() Tools:Rejoin(true) end)
+	ug:AddButton("Rejoin (new server)", function() Tools:Rejoin(false) end)
+
+	-- hide individual Roblox UI parts
+	local rg = tab:AddGroup("Hide Roblox UI", "Right")
+	for _, it in ipairs({
+		{ "Chat", "Chat" }, { "PlayerList", "Player list" }, { "Backpack", "Backpack" },
+		{ "Health", "Health bar" }, { "EmotesMenu", "Emotes menu" },
+	}) do
+		rg:AddToggle("tools_hide_" .. string.lower(it[1]), {
+			Text = "Hide " .. it[2], Callback = function(v) Tools:HideCore(it[1], v) end,
+		})
+	end
 end
 
 ---------------------------------------------------------------- Configs tab
@@ -5699,7 +6335,7 @@ local Graphics = __require("Graphics")
 
 local Window = Library:CreateWindow({
 	Title = "logicsense",
-	Size = Vector2.new(700, 500),
+	Size = Vector2.new(790, 560),
 	ToggleKey = Enum.KeyCode.RightShift,
 })
 
@@ -5742,6 +6378,10 @@ end)
 -- 	Bloom = { Intensity = 0.4, Size = 28, Threshold = 1.4 },
 -- 	CC = { Contrast = 0.15, Saturation = 0.3 },
 -- })
+
+safeBuild("Tools", function()
+	Graphics:BuildTools(Library, Window)
+end)
 
 -- Configs tab (free configs, save / load / import / export / autoload). Must come after all other tabs.
 safeBuild("Configs", function()
